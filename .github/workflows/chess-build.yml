@@ -1,0 +1,71 @@
+name: Build Chess AI APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "chess/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/chess-build.yml"
+
+jobs:
+  build-chess:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out app repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 12266719
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+          packages: platform-tools
+
+      - name: Install Android platform, build tools, and NDK
+        run: |
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+
+      - name: Download Stockfish 19 source
+        run: |
+          git clone --depth 1 --branch sf_19 https://github.com/official-stockfish/Stockfish.git /tmp/Stockfish
+          mkdir -p chess/src/main/jniLibs/arm64-v8a chess/src/main/assets/stockfish
+          cp /tmp/Stockfish/Copying.txt chess/src/main/assets/stockfish/COPYING.txt
+          cp /tmp/Stockfish/AUTHORS chess/src/main/assets/stockfish/AUTHORS
+          printf "Official Stockfish source tag: sf_19\nSource commit: " > chess/src/main/assets/stockfish/SOURCE.txt
+          git -C /tmp/Stockfish rev-parse HEAD >> chess/src/main/assets/stockfish/SOURCE.txt
+
+      - name: Build Stockfish for Android ARM64
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
+          export PATH="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          cd /tmp/Stockfish/src
+          make net
+          make -j2 build ARCH=armv8 COMP=ndk
+          make strip ARCH=armv8 COMP=ndk
+          cp stockfish "$GITHUB_WORKSPACE/chess/src/main/jniLibs/arm64-v8a/libstockfish.so"
+          chmod 755 "$GITHUB_WORKSPACE/chess/src/main/jniLibs/arm64-v8a/libstockfish.so"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Build Chess AI debug APK
+        run: gradle --no-daemon :chess:assembleDebug
+
+      - name: Upload Chess AI APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: chess-ai-debug-apk
+          path: chess/build/outputs/apk/debug/chess-debug.apk
+          if-no-files-found: error
