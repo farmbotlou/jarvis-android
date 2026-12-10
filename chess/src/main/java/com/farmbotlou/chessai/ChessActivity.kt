@@ -87,7 +87,7 @@ private fun ChessScreen() {
     val version = revision.intValue
     val fen = board.getFen()
     val squares = remember(version) { fenToSquares(fen) }
-    val legalMoves = remember(version) { board.legalMoves().map { it.toString().lowercase() } }
+    val legalMoves = remember(version) { board.legalMoves().map { board.toUci(it).lowercase() } }
     val isMate = board.isMated()
     val isStalemate = board.isStaleMate()
     val isDraw = board.isDraw()
@@ -103,14 +103,14 @@ private fun ChessScreen() {
     }
 
     fun requestEngineMove() {
-        if (finished || thinking.value) return
+        if (board.isMated() || board.isStaleMate() || board.isDraw() || thinking.value) return
         thinking.value = true
         message.value = "Stockfish is calculating the strongest move…"
         scope.launch {
             try {
                 val best = StockfishEngine.bestMove(context, board.getFen())
                 val engineMove = board.legalMoves().firstOrNull {
-                    it.toString().lowercase() == best.lowercase()
+                    board.toUci(it).equals(best, ignoreCase = true)
                 }
                 if (engineMove == null) {
                     message.value = "Engine returned a move that was not legal. Restart and try again."
@@ -144,9 +144,8 @@ private fun ChessScreen() {
             it.length >= 4 && it.substring(0, 2) == current && it.substring(2, 4) == square
         }
         if (candidates.isNotEmpty()) {
-            // Automatically choose a queen if a pawn reaches its promotion rank.
             val chosen = candidates.firstOrNull { it.endsWith("q") } ?: candidates.first()
-            val move = board.legalMoves().first { it.toString().lowercase() == chosen }
+            val move = board.legalMoves().first { board.toUci(it).equals(chosen, ignoreCase = true) }
             board.doMove(move)
             moveHistory.add(chosen)
             selected.value = null
