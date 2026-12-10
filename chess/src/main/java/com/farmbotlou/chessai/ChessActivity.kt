@@ -87,7 +87,7 @@ private fun ChessScreen() {
     val version = revision.intValue
     val fen = board.getFen()
     val squares = remember(version) { fenToSquares(fen) }
-    val legalMoves = remember(version) { board.legalMoves().map { board.toUci(it).lowercase() } }
+    val legalMoves = remember(version) { board.legalMoves().map { it.toString().lowercase() } }
     val isMate = board.isMated()
     val isStalemate = board.isStaleMate()
     val isDraw = board.isDraw()
@@ -110,7 +110,7 @@ private fun ChessScreen() {
             try {
                 val best = StockfishEngine.bestMove(context, board.getFen())
                 val engineMove = board.legalMoves().firstOrNull {
-                    board.toUci(it).equals(best, ignoreCase = true)
+                    it.toString().equals(best, ignoreCase = true)
                 }
                 if (engineMove == null) {
                     message.value = "Engine returned a move that was not legal. Restart and try again."
@@ -145,7 +145,7 @@ private fun ChessScreen() {
         }
         if (candidates.isNotEmpty()) {
             val chosen = candidates.firstOrNull { it.endsWith("q") } ?: candidates.first()
-            val move = board.legalMoves().first { board.toUci(it).equals(chosen, ignoreCase = true) }
+            val move = board.legalMoves().first { it.toString().equals(chosen, ignoreCase = true) }
             board.doMove(move)
             moveHistory.add(chosen)
             selected.value = null
